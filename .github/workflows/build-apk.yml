@@ -3,8 +3,8 @@ name: بناء تطبيق أندرويد (APK)
 on:
   push:
     branches: [main]
-    # تطبيق سكون له نشر مستقل ولا يحتاج بناء APK لـ Vigoris
-    paths-ignore: ['sukoon/**', '.github/workflows/sukoon-pages.yml']
+    # تطبيق سكون له بناء APK مستقل (build-sukoon-apk.yml)
+    paths-ignore: ['sukoon/**', 'sukoon-app/**', '.github/workflows/build-sukoon-apk.yml']
   workflow_dispatch:
     inputs:
       production:

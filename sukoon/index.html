@@ -3,12 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#070b1a">
 <meta name="description" content="سكون: مازج أصوات للنوم والاسترخاء، تلاوات القرآن الكريم، وثائقيات النوم وتمرين التنفس.">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
 <title>سكون</title>
 <style>
 /*
@@ -313,6 +311,7 @@ footer b{color:var(--muted);font-weight:500}
 <div id="dim"><div><div class="clk" id="dClk"></div><p id="dInfo"></p><p>انقر مرتين للعودة</p></div></div>
 <div class="toast" id="toast"></div>
 
+<script src="capacitor.js" onerror="void 0"></script>
 <script>
 {
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -577,7 +576,6 @@ function yRender(){$('#yList').innerHTML=yItems.map(it=>`<div class="card pitem$
 function yApiLoad(){if(yApi)return yApi;yApi=new Promise(res=>{if(window.YT&&YT.Player)return res();window.onYouTubeIframeAPIReady=res;const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>yErr('تعذّر تحميل مشغّل يوتيوب. تأكد من الاتصال بالإنترنت.');document.head.appendChild(s)});return yApi}
 function yErr(m){const e=$('#yErr');e.hidden=!m;e.textContent=m||''}
 async function yPlay(it){yCur=it.id;yRender();yErr('');
- if(location.protocol==='file:')yErr('مشغّل يوتيوب يحتاج فتح التطبيق من رابطه على الإنترنت، لا من ملف محلي.');
  await yApiLoad();$('#vEmpty').hidden=true;
  const pv=it.type==='list'?{listType:'playlist',list:it.ref}:{};
  if(!yp){yp=new YT.Player('ytp',{width:'100%',height:'100%',videoId:it.type==='video'?it.ref:undefined,host:'https://www.youtube.com',
@@ -628,10 +626,15 @@ function resumeAll(silent){paused=false;if(ctx)ctx.resume();if(!silent&&mem){if(
 $('#playAll').addEventListener('click',()=>{ensure();
  const active=(anyOn()&&!paused)||yPlaying||!qa.paused;
  if(active)pauseAll();else if(paused)resumeAll();else applyScene(0)});
+/* تطبيق أندرويد: خدمة تبقي الصوت يعمل والشاشة مطفأة */
+const NP=(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.registerPlugin)?Capacitor.registerPlugin('SukoonPlayback'):null;
+let npText=null;
+function nativeKeep(on,text){if(!NP)return;if(on){if(text!==npText){npText=text;NP.start({text:text||'يعمل الآن'}).catch(()=>{npText=null})}}else if(npText!==null){npText=null;NP.stop().catch(()=>{})}}
 function status(){const on=CH.filter(c=>st[c.id].on).map(c=>c.n),parts=[];
  if(on.length)parts.push(on.join('، '));if(!qa.paused)parts.push(qName(q.s));if(yPlaying)parts.push('وثائقي');
  const active=(on.length&&!paused)||yPlaying||!qa.paused;
  $('#paIco use').setAttribute('href',active?'#i-pause':'#i-play');
+ nativeKeep(active&&!paused,parts.join(' · '));
  $('#status').innerHTML=paused?'<b>متوقف مؤقتًا</b> · اضغط للاستئناف':(parts.length?'<b>يعمل:</b> '+esc(parts.join(' · ')):'اضغط لتشغيل «ليلة ممطرة»')}
 status();
 
@@ -673,8 +676,6 @@ function startSky(){if(!skyOn&&!RM){skyOn=true;requestAnimationFrame(sky)}}
 function sky(t){if(stopSky||document.hidden){skyOn=false;return}requestAnimationFrame(sky);if(t-lastF<50)return;lastF=t;drawSky(t)}
 addEventListener('resize',sizeSky);sizeSky();startSky();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopSky)startSky()});
 
-/* ============ PWA ============ */
-if('serviceWorker' in navigator&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
 }
 </script>
 </body>
