@@ -1,0 +1,99 @@
+name: بناء تطبيق سكون (APK)
+
+on:
+  push:
+    branches: [main]
+    paths: ['sukoon/**', 'sukoon-app/**', '.github/workflows/build-sukoon-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sukoon-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sukoon-app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Android SDK
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: تثبيت الحزم
+        run: npm install --no-audit --no-fund
+
+      - name: تجهيز الواجهة من مجلد sukoon
+        run: |
+          rm -rf www && mkdir www
+          cp -r ../sukoon/. www/
+          cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js
+
+      - name: إنشاء مشروع أندرويد
+        run: npx cap add android
+
+      - name: الأيقونة وشاشة البداية
+        run: |
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '#070b1a' --iconBackgroundColorDark '#070b1a' \
+            --splashBackgroundColor '#05070f' --splashBackgroundColorDark '#05070f'
+
+      - name: خدمة التشغيل في الخلفية والأذونات
+        run: python3 native/inject.py android/app/src/main
+
+      - name: رقم الإصدار
+        run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "version" android/app/build.gradle
+
+      - name: المزامنة والبناء
+        run: |
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+
+      - name: التوقيع
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > release.jks
+            $BT/apksigner sign --ks release.jks --ks-key-alias kegel --ks-pass env:KS_PASS --key-pass env:KS_PASS --out sukoon.apk aligned.apk
+            rm -f release.jks
+          else
+            echo "::warning::نسخة اختبار بمفتاح مؤقت: التحديث يتطلب إزالة التطبيق ثم تثبيته."
+            echo "TEST_KEY=1" >> $GITHUB_ENV
+            keytool -genkeypair -keystore tmp.jks -alias sukoon -keyalg RSA -keysize 2048 -validity 36500 -storepass tmppass -dname "CN=tmp"
+            $BT/apksigner sign --ks tmp.jks --ks-key-alias sukoon --ks-pass pass:tmppass --out sukoon.apk aligned.apk
+          fi
+          $BT/apksigner verify sukoon.apk && ls -la sukoon.apk
+
+      # إصدار ثابت باسم sukoon يُحدَّث في كل بناء، ولا يصبح «آخر إصدار» حتى لا يتغير رابط تحميل Vigoris
+      - name: نشر الإصدار للتحميل من الجوال
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sukoon
+          name: سكون 1.0.${{ github.run_number }}
+          body: |
+            تطبيق سكون للنوم والاسترخاء — الإصدار 1.0.${{ github.run_number }}
+            ${{ env.TEST_KEY == '1' && 'نسخة موقّعة بمفتاح مؤقت: لتحديثها أزل النسخة السابقة أولًا.' || 'موقّعة بالمفتاح الدائم: التحديث يُثبَّت فوق النسخة السابقة.' }}
+            رابط التحميل الدائم: https://github.com/${{ github.repository }}/releases/download/sukoon/sukoon.apk
+          files: sukoon-app/sukoon.apk
+          make_latest: false
+          overwrite_files: true
